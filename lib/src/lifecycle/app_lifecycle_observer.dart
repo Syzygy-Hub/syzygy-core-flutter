@@ -1,7 +1,7 @@
 import 'package:syzygy_foundation_flutter/syzygy_foundation_flutter.dart';
 
 /// Application lifecycle state.
-enum AppLifecycleState {
+enum SyzygyAppLifecycleState {
   /// The app is visible and responding to user input.
   active,
 
@@ -18,7 +18,7 @@ enum AppLifecycleState {
 /// An observer that receives lifecycle change notifications.
 abstract class AppLifecycleObserver {
   /// Called when the lifecycle transitions to [state].
-  void onLifecycleChange(AppLifecycleState state);
+  void onLifecycleChange(SyzygyAppLifecycleState state);
 }
 
 /// Tracks the application lifecycle state and notifies registered observers.
@@ -26,20 +26,26 @@ abstract class AppLifecycleObserver {
 /// ```dart
 /// final tracker = AppLifecycleTracker();
 /// tracker.addObserver(myObserver);
-/// tracker.transition(AppLifecycleState.background);
+/// tracker.transition(SyzygyAppLifecycleState.background);
 /// ```
 class AppLifecycleTracker {
-  AppLifecycleState _currentState = AppLifecycleState.active;
+  SyzygyAppLifecycleState _currentState;
   SyzygyTimestamp? _lastTransitionAt;
   final List<AppLifecycleObserver> _observers = [];
 
+  /// Creates a tracker. Pass the app's real state as [initialState] when it
+  /// can be read; otherwise the tracker starts as active.
+  AppLifecycleTracker({
+    SyzygyAppLifecycleState initialState = SyzygyAppLifecycleState.active,
+  }) : _currentState = initialState;
+
   /// The current lifecycle state.
-  AppLifecycleState get currentState => _currentState;
+  SyzygyAppLifecycleState get currentState => _currentState;
 
   /// The [SyzygyTimestamp] recorded at the most recent successful [transition].
   ///
   /// Returns null if no transition has occurred yet (i.e. the tracker is still
-  /// in its initial [AppLifecycleState.active] state).
+  /// in its initial state).
   SyzygyTimestamp? get lastTransitionAt => _lastTransitionAt;
 
   /// Adds an [observer] to receive lifecycle notifications.
@@ -56,7 +62,7 @@ class AppLifecycleTracker {
   ///
   /// If the state is the same as the current state, observers are not notified
   /// and [lastTransitionAt] is not updated.
-  void transition(AppLifecycleState state) {
+  void transition(SyzygyAppLifecycleState state) {
     if (_currentState == state) return;
     _currentState = state;
     _lastTransitionAt = SyzygyTimestamp.now();

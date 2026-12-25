@@ -5,6 +5,9 @@ export 'package:syzygy_foundation_flutter/syzygy_foundation_flutter.dart'
     show SyzygyEnvironment;
 
 /// A typed configuration key with a [name] and [defaultValue].
+///
+/// For a key with no default that accepts any later value, declare the type:
+/// `ConfigKey<Object?>('name', defaultValue: null)`.
 class ConfigKey<T> {
   /// The unique name for this config entry.
   final String name;

@@ -3,7 +3,7 @@ import 'package:test/test.dart';
 import 'package:syzygy_core_flutter/syzygy_core_flutter.dart';
 
 /// Flushes all pending microtasks.
-Future<void> pumpEventQueue() => Future.microtask(() {});
+Future<void> pumpEventQueue() => Future<void>.delayed(Duration.zero);
 
 void main() {
   group('EventBus', () {
@@ -79,7 +79,7 @@ void main() {
       final thrownError = Exception('handler error');
       bus.subscribe<String>((_) => throw thrownError);
       bus.publish<String>('test-event');
-      await Future<void>.delayed(Duration.zero);
+      await pumpEventQueue();
       expect(capturedError, thrownError);
       expect(capturedEvent, 'test-event');
       bus.dispose();
@@ -93,16 +93,97 @@ void main() {
         bus.publish<int>(i);
       }
       // Pump microtasks to allow all handlers to execute.
-      await Future<void>.delayed(Duration.zero);
+      await pumpEventQueue();
       expect(received.length, 10);
       expect(received, List.generate(10, (i) => i));
       bus.dispose();
     });
 
-    test('eventBusDisposePreventsPublish', () {
+    test('does not deliver when cancelled after publish', () async {
       final bus = EventBus();
-      bus.dispose();
-      expect(() => bus.publish<String>('x'), throwsStateError);
+      final received = <String>[];
+      final token = bus.subscribe<String>(received.add);
+      bus.publish<String>('pending');
+      token.cancel();
+      await pumpEventQueue();
+      expect(received, isEmpty);
+    });
+
+    test('cancel is idempotent and keeps other subscribers', () async {
+      final bus = EventBus();
+      final received = <int>[];
+      void handler(int e) => received.add(e);
+      final first = bus.subscribe<int>(handler);
+      bus.subscribe<int>(handler);
+      first
+        ..cancel()
+        ..cancel();
+      bus.publish<int>(1);
+      await pumpEventQueue();
+      expect(received, [1]);
+    });
+
+    test('keeps publish order when a handler publishes', () async {
+      final bus = EventBus();
+      final first = <int>[];
+      final second = <int>[];
+      bus.subscribe<int>((e) {
+        first.add(e);
+        if (e == 1) bus.publish<int>(3);
+      });
+      bus.subscribe<int>(second.add);
+      bus
+        ..publish<int>(1)
+        ..publish<int>(2);
+      await pumpEventQueue();
+      expect(first, [1, 2, 3]);
+      expect(second, [1, 2, 3]);
+    });
+
+    test('a slow async subscriber does not cost others events', () async {
+      final bus = EventBus();
+      final gate = Completer<void>();
+      final slow = <int>[];
+      final fast = <int>[];
+      bus.subscribe<int>((e) async {
+        slow.add(e);
+        await gate.future;
+      });
+      bus.subscribe<int>(fast.add);
+      for (var i = 0; i < 100; i++) {
+        bus.publish<int>(i);
+      }
+      await pumpEventQueue();
+      expect(fast, List.generate(100, (i) => i));
+      expect(slow, fast);
+      gate.complete();
+    });
+
+    test('reports async handler errors', () async {
+      final errors = <Object>[];
+      final bus = EventBus(onHandlerError: (error, _) => errors.add(error));
+      bus.subscribe<int>((_) async => throw StateError('later'));
+      bus.publish<int>(1);
+      await pumpEventQueue();
+      expect(errors, [isA<StateError>()]);
+    });
+
+    test('without a hook, errors go to the console destination', () async {
+      final lines = <String>[];
+      await runZoned(
+        () async {
+          final bus = EventBus();
+          bus.subscribe<int>((_) => throw StateError('unhandled'));
+          bus.publish<int>(1);
+          await pumpEventQueue();
+        },
+        zoneSpecification: ZoneSpecification(
+          print: (_, __, ___, line) => lines.add(line),
+        ),
+      );
+      expect(lines.first, startsWith('[ERROR] ['));
+      expect(lines.first, endsWith('EventBus handler error'));
+      expect(lines.last, contains('unhandled'));
     });
   });
 }

@@ -27,7 +27,7 @@ class StateStore<S, A> {
   /// The current state value.
   S get state => _state;
 
-  /// A broadcast stream of state changes.
+  /// A broadcast stream of state changes, delivered in dispatch order.
   Stream<S> get stream => _controller.stream;
 
   /// Dispatches an [action] through the reducer to produce a new state.
@@ -47,10 +47,24 @@ class StateStore<S, A> {
 
   /// Returns a stream of distinct projected values derived from state.
   ///
-  /// The [selector] maps each state to a value of type [T].
-  /// Only emits when the selected value changes.
+  /// The [selector] maps each state to a value of type [T]. Each listener
+  /// receives a value only when it differs from the one selected before,
+  /// starting from the state at the time it started listening.
   Stream<T> select<T>(T Function(S) selector) {
-    return stream.map(selector).distinct();
+    return Stream<T>.multi((listener) {
+      var last = selector(_state);
+      final subscription = _controller.stream.listen((state) {
+        try {
+          final next = selector(state);
+          if (next == last) return;
+          last = next;
+          listener.add(next);
+        } catch (e, stackTrace) {
+          listener.addError(e, stackTrace);
+        }
+      }, onDone: listener.close);
+      listener.onCancel = subscription.cancel;
+    }, isBroadcast: true);
   }
 
   /// Closes the stream and releases resources.

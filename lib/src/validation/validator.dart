@@ -2,47 +2,47 @@ import 'package:syzygy_foundation_flutter/syzygy_foundation_flutter.dart';
 
 // Re-export Foundation validation types so callers importing Core get them.
 export 'package:syzygy_foundation_flutter/syzygy_foundation_flutter.dart'
-    show ValidationResult, Valid, Invalid, ValidationRule;
+    show ValidationResult, ValidationResultX, Valid, Invalid, ValidationRule;
 
-/// Validates that a string value is non-null and non-empty.
+/// Validates that a string value is non-null and non-empty after trimming.
 class RequiredValidator extends ValidationRule<String?> {
   @override
   ValidationResult validate(String? value) {
-    if (value == null || value.isEmpty) {
+    if (value == null || value.trim().isEmpty) {
       return const Invalid(['Value is required.']);
     }
     return const Valid();
   }
 }
 
-/// Validates that a string has at least [minLength] characters.
+/// Validates that a string has at least [minLength] Unicode code points.
 class MinLengthValidator extends ValidationRule<String> {
   /// The minimum allowed length.
   final int minLength;
 
-  /// Creates a validator requiring at least [minLength] characters.
+  /// Creates a validator requiring at least [minLength] Unicode code points.
   MinLengthValidator(this.minLength);
 
   @override
   ValidationResult validate(String value) {
-    if (value.length < minLength) {
+    if (value.runes.length < minLength) {
       return Invalid(['Must be at least $minLength characters.']);
     }
     return const Valid();
   }
 }
 
-/// Validates that a string has at most [maxLength] characters.
+/// Validates that a string has at most [maxLength] Unicode code points.
 class MaxLengthValidator extends ValidationRule<String> {
   /// The maximum allowed length.
   final int maxLength;
 
-  /// Creates a validator allowing at most [maxLength] characters.
+  /// Creates a validator allowing at most [maxLength] Unicode code points.
   MaxLengthValidator(this.maxLength);
 
   @override
   ValidationResult validate(String value) {
-    if (value.length > maxLength) {
+    if (value.runes.length > maxLength) {
       return Invalid(['Must be at most $maxLength characters.']);
     }
     return const Valid();
@@ -51,41 +51,36 @@ class MaxLengthValidator extends ValidationRule<String> {
 
 /// Validates that a string looks like an email address.
 ///
-/// Uses a well-formed heuristic pattern. Not RFC 5321 compliant by default.
-/// When [strict] is true, applies RFC 5321 constraints:
+/// Uses a heuristic pattern and a limit of 254 code points; it is not a full
+/// RFC 5321 parser. When [strict] is true, also requires:
 /// - Local part (before @) must be at most 64 characters.
-/// - Total length must be at most 255 characters.
 /// - No consecutive dots anywhere.
 /// - Local part must not start or end with a dot.
 class EmailValidator extends ValidationRule<String> {
-  static final _emailRegex = RegExp(r'^[^@\s]+@[^@\s]+\.[^@\s]+$');
+  static final _emailRegex = RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$');
 
-  /// When true, applies strict RFC 5321 rules in addition to the basic pattern.
+  /// When true, applies the additional rules listed above.
   final bool strict;
 
   /// Creates an [EmailValidator].
-  ///
-  /// Set [strict] to true to enable RFC 5321 additional constraints.
   const EmailValidator({this.strict = false});
 
   @override
   ValidationResult validate(String value) {
-    if (!_emailRegex.hasMatch(value)) {
+    // The length check comes first so the pattern only sees bounded input.
+    if (value.runes.length > 254 || !_emailRegex.hasMatch(value)) {
       return const Invalid(['Invalid email address.']);
     }
     if (strict) {
-      final atIndex = value.indexOf('@');
-      final local = value.substring(0, atIndex);
+      final local = value.substring(0, value.indexOf('@'));
 
-      if (local.length > 64) {
+      if (local.runes.length > 64) {
         return const Invalid(['Local part must be at most 64 characters.']);
       }
-      if (value.length > 255) {
-        return const Invalid(['Email address must be at most 255 characters.']);
-      }
       if (value.contains('..')) {
-        return const Invalid(
-            ['Email address must not contain consecutive dots.']);
+        return const Invalid([
+          'Email address must not contain consecutive dots.',
+        ]);
       }
       if (local.startsWith('.') || local.endsWith('.')) {
         return const Invalid(['Local part must not start or end with a dot.']);
@@ -95,20 +90,54 @@ class EmailValidator extends ValidationRule<String> {
   }
 }
 
-/// Validates that a string matches a given [pattern].
+/// Validates that a whole string matches a given pattern.
 class RegexValidator extends ValidationRule<String> {
-  /// The regular expression pattern to match.
-  final RegExp pattern;
+  /// The regular expression the whole value must match, or null when
+  /// [RegexValidator.fromSource] was given an invalid expression.
+  final RegExp? pattern;
 
   /// The message to return when the value does not match.
   final String message;
 
+  final RegExp? _fullMatch;
+
   /// Creates a regex validator with [pattern] and failure [message].
-  RegexValidator(this.pattern, {this.message = 'Invalid format.'});
+  RegexValidator(RegExp pattern, {this.message = 'Invalid format.'})
+      : pattern = pattern,
+        _fullMatch = _anchor(pattern);
+
+  /// Creates a validator from a pattern string. A string that is not a valid
+  /// regular expression makes every value [Invalid] instead of throwing.
+  RegexValidator.fromSource(String source, {String message = 'Invalid format.'})
+      : this._(_compile(source), message);
+
+  RegexValidator._(this.pattern, this.message)
+      : _fullMatch = pattern == null ? null : _anchor(pattern);
+
+  static RegExp? _compile(String source) {
+    try {
+      return RegExp(source);
+    } on FormatException {
+      return null;
+    }
+  }
+
+  // Lookarounds anchor to the whole input even for multi-line patterns.
+  static RegExp _anchor(RegExp p) => RegExp(
+        '(?<![\\s\\S])(?:${p.pattern})(?![\\s\\S])',
+        multiLine: p.isMultiLine,
+        caseSensitive: p.isCaseSensitive,
+        unicode: p.isUnicode,
+        dotAll: p.isDotAll,
+      );
 
   @override
   ValidationResult validate(String value) {
-    if (!pattern.hasMatch(value)) {
+    final regExp = _fullMatch;
+    if (regExp == null) {
+      return const Invalid(['Invalid validation pattern.']);
+    }
+    if (!regExp.hasMatch(value)) {
       return Invalid([message]);
     }
     return const Valid();
@@ -136,8 +165,10 @@ class ValidationPipeline<T> extends ValidationRule<T> {
   final ValidationMode mode;
 
   /// Creates a pipeline with the given [validators] and [mode].
-  ValidationPipeline(this.validators,
-      {this.mode = ValidationMode.shortCircuit});
+  ValidationPipeline(
+    this.validators, {
+    this.mode = ValidationMode.shortCircuit,
+  });
 
   @override
   ValidationResult validate(T value) {

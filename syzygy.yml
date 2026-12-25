@@ -3,7 +3,6 @@ type: core
 platform: flutter
 language: dart
 package_manager: pub.dev
-version: 3.0.0
-dependencies:
-  - name: syzygy-foundation-flutter
-    version: ">=3.0.0"
+license: MIT
+version: 3.5.0
+syzygy_foundation: ">=3.5.0"

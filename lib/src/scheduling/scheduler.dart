@@ -80,7 +80,7 @@ class Debouncer {
 /// Throttles calls so at most one invocation fires per [interval].
 ///
 /// The first call fires immediately; subsequent calls within the interval
-/// are dropped. Once the cooldown period elapses, the next call fires again.
+/// are dropped, never queued, including calls made by the action itself. Once the cooldown period elapses, the next call fires again.
 ///
 /// ```dart
 /// final throttler = Throttler(Duration(milliseconds: 500));
@@ -111,11 +111,11 @@ class Throttler {
   /// Executes [action] if no cooldown is active, then starts the cooldown.
   void call(void Function() action) {
     if (_inCooldown) return;
-    action();
     _inCooldown = true;
     _cooldown = _scheduler.schedule(_interval, () {
       _inCooldown = false;
     });
+    action();
   }
 
   /// Cancels the cooldown, allowing the next call to fire immediately.

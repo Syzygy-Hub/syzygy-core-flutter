@@ -1,3 +1,9 @@
+import 'dart:async';
+
+import 'package:syzygy_foundation_flutter/syzygy_foundation_flutter.dart';
+
+import '../logging/logger.dart';
+
 /// A cancellable handle for an event bus subscription.
 ///
 /// Call [cancel] to stop receiving events.
@@ -21,34 +27,38 @@ class SubscriptionToken {
 
 /// A typed publish/subscribe event bus for decoupled communication.
 ///
-/// Events are dispatched asynchronously via [Future.microtask] to all subscribers of the matching type.
+/// Events are dispatched asynchronously in a microtask to all subscribers of
+/// the matching type. Each subscriber is called in publish order, and nothing
+/// is delivered to a subscription once it is cancelled. Asynchronous handlers
+/// are not awaited before the next delivery.
 ///
 /// ```dart
 /// final bus = EventBus();
-/// bus.subscribe<String>((e) => print(e));
+/// bus.subscribe<String>((e) => logger.info(e));
 /// bus.publish('hello');
 /// ```
 class EventBus {
   final Map<Type, List<_Subscription>> _subscriptions = {};
   bool _disposed = false;
 
-  /// Optional callback invoked when a handler throws.
+  /// Optional callback invoked when a handler throws or its future fails.
   ///
   /// Receives the [error] and the [event] that caused it.
-  /// When null, errors are printed to the console.
+  /// When null, errors are written to a [ConsoleLogDestination].
   final void Function(Object error, dynamic event)? onHandlerError;
 
   /// Creates an [EventBus].
   ///
   /// If [onHandlerError] is provided, it is called whenever a subscriber
-  /// handler throws. When null, errors are printed via [print].
+  /// handler throws. When null, errors are written to a
+  /// [ConsoleLogDestination].
   EventBus({this.onHandlerError});
 
   /// Publishes an [event] to all subscribers of type [E].
   ///
-  /// Each handler is invoked asynchronously via [Future.microtask], so a
-  /// failing handler does not block the others. Errors thrown by handlers are
-  /// caught and printed; they do not propagate to the caller.
+  /// Each handler is invoked in its own microtask, so a failing handler does
+  /// not block the others. Errors are reported through [onHandlerError]; they
+  /// do not propagate to the caller.
   ///
   /// Throws [StateError] synchronously if the bus has been disposed.
   void publish<E>(E event) {
@@ -59,28 +69,38 @@ class EventBus {
     if (subs == null) return;
     // Iterate over a copy so handlers can cancel during iteration.
     for (final sub in List.of(subs)) {
-      if (!sub.token.isCancelled) {
-        final handler = sub.handler as void Function(E);
-        Future.microtask(() {
-          try {
-            handler(event);
-          } catch (e) {
-            if (onHandlerError != null) {
-              onHandlerError!(e, event);
-            } else {
-              // ignore: avoid_print
-              print('EventBus handler error: $e');
-            }
-          }
-        });
-      }
+      final handler = sub.handler as FutureOr<void> Function(E);
+      scheduleMicrotask(() async {
+        // Checked at delivery time: cancel() may follow publish().
+        if (sub.token.isCancelled) return;
+        try {
+          await handler(event);
+        } catch (e) {
+          _report(e, event);
+        }
+      });
     }
+  }
+
+  void _report(Object error, Object? event) {
+    final hook = onHandlerError;
+    if (hook != null) {
+      hook(error, event);
+      return;
+    }
+    ConsoleLogDestination().write(
+      'EventBus handler error',
+      LogLevel.error,
+      const {},
+      timestamp: SyzygyTimestamp.now(),
+      error: error,
+    );
   }
 
   /// Subscribes [handler] to events of type [E].
   ///
   /// Returns a [SubscriptionToken] to cancel the subscription.
-  SubscriptionToken subscribe<E>(void Function(E) handler) {
+  SubscriptionToken subscribe<E>(FutureOr<void> Function(E) handler) {
     if (_disposed) {
       throw StateError('Cannot subscribe on a disposed EventBus.');
     }
