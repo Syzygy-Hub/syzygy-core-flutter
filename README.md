@@ -72,4 +72,4 @@ This package is part of **Syzygy** — a modular, multi-platform app architectur
 
 ## License
 
-MIT
+MIT. Copyright (c) 2026 [Ayush Kumar Sethi](https://github.com/aks5686). See [LICENSE](LICENSE).
