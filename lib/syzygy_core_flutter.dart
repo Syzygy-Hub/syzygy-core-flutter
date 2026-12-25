@@ -2,6 +2,7 @@
 // ignore: unnecessary_library_name
 library syzygy_core_flutter;
 
+export 'src/version.dart';
 export 'src/di/container.dart';
 export 'src/state/state_store.dart';
 export 'src/eventbus/event_bus.dart';

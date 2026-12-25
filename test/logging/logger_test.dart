@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:test/test.dart';
 import 'package:syzygy_core_flutter/syzygy_core_flutter.dart';
 import 'package:syzygy_foundation_flutter/syzygy_foundation_flutter.dart'
@@ -9,8 +10,8 @@ class _TestDestination implements LogDestination {
         String,
         LogLevel,
         Map<String, String>,
-        foundation.SyzygyTimestamp?,
-        Object?,
+        foundation.SyzygyTimestamp,
+        Object?
       )> messages = [];
 
   @override
@@ -18,7 +19,7 @@ class _TestDestination implements LogDestination {
     String message,
     LogLevel level,
     Map<String, String> metadata, {
-    foundation.SyzygyTimestamp? timestamp,
+    required foundation.SyzygyTimestamp timestamp,
     Object? error,
   }) {
     messages.add((message, level, metadata, timestamp, error));
@@ -79,35 +80,35 @@ void main() {
     // FIX 8 — Foundation LogEntry path tests
 
     test(
-        'log(LogEntry) maps all 5 Foundation LogLevels to correct Core LogLevels',
-        () {
-      final logger = Logger();
-      final dest = _TestDestination();
-      logger.addDestination(dest);
+      'log(LogEntry) maps all 5 Foundation LogLevels to correct Core LogLevels',
+      () {
+        final logger = Logger();
+        final dest = _TestDestination();
+        logger.addDestination(dest);
 
-      final ts = foundation.SyzygyTimestamp.now();
-      final pairs = [
-        (foundation.LogLevel.debug, LogLevel.debug),
-        (foundation.LogLevel.info, LogLevel.info),
-        (foundation.LogLevel.warning, LogLevel.warning),
-        (foundation.LogLevel.error, LogLevel.error),
-        (foundation.LogLevel.critical, LogLevel.critical),
-      ];
+        final ts = foundation.SyzygyTimestamp.now();
+        final pairs = [
+          (foundation.LogLevel.debug, LogLevel.debug),
+          (foundation.LogLevel.info, LogLevel.info),
+          (foundation.LogLevel.warning, LogLevel.warning),
+          (foundation.LogLevel.error, LogLevel.error),
+          (foundation.LogLevel.critical, LogLevel.critical),
+        ];
 
-      for (final (fLevel, cLevel) in pairs) {
-        dest.messages.clear();
-        logger.log(
-          foundation.LogEntry(
-            level: fLevel,
-            message: 'test',
-            timestamp: ts,
-          ),
-        );
-        expect(dest.messages.first.$2, cLevel,
+        for (final (fLevel, cLevel) in pairs) {
+          dest.messages.clear();
+          logger.log(
+            foundation.LogEntry(level: fLevel, message: 'test', timestamp: ts),
+          );
+          expect(
+            dest.messages.first.$2,
+            cLevel,
             reason:
-                'Foundation ${fLevel.name} should map to Core ${cLevel.name}');
-      }
-    });
+                'Foundation ${fLevel.name} should map to Core ${cLevel.name}',
+          );
+        }
+      },
+    );
 
     test('log(LogEntry) forwards metadata', () {
       final logger = Logger();
@@ -161,37 +162,71 @@ void main() {
       expect(dest.messages.first.$5, err);
     });
 
-    test('ConsoleLogDestination includes timestamp in output', () {
-      final dest = ConsoleLogDestination();
-      const ts = foundation.SyzygyTimestamp(1000000);
-      // Should not throw; timestamp inclusion is verified via the write signature.
-      expect(
-        () => dest.write(
-          'msg',
-          LogLevel.info,
-          const {},
-          timestamp: ts,
+    List<String> printed(void Function() body) {
+      final lines = <String>[];
+      runZoned(
+        body,
+        zoneSpecification: ZoneSpecification(
+          print: (_, __, ___, line) => lines.add(line),
         ),
-        returnsNormally,
       );
+      return lines;
+    }
+
+    test('ConsoleLogDestination prints level, time, message and metadata', () {
+      const ts = foundation.SyzygyTimestamp(1000000);
+      final lines = printed(
+        () => ConsoleLogDestination().write(
+            'msg',
+            LogLevel.info,
+            const {
+              'k': 'v',
+            },
+            timestamp: ts),
+      );
+      expect(lines, ['[INFO] [${ts.toDateTime().toIso8601String()}] msg k=v']);
     });
 
     test('ConsoleLogDestination includes error in output', () {
-      final dest = ConsoleLogDestination();
-      final err = Exception('oops');
-      expect(
-        () => dest.write(
+      final lines = printed(
+        () => ConsoleLogDestination().write(
           'msg',
           LogLevel.error,
           const {},
-          error: err,
+          timestamp: foundation.SyzygyTimestamp.now(),
+          error: 'oops',
         ),
-        returnsNormally,
       );
+      expect(lines.last, '  error: oops');
+    });
+
+    test('convenience methods attach a timestamp', () {
+      final logger = Logger();
+      final dest = _TestDestination();
+      logger.addDestination(dest);
+      final before = foundation.SyzygyTimestamp.now();
+      logger
+        ..verbose('v')
+        ..debug('d')
+        ..info('i')
+        ..warning('w')
+        ..error('e')
+        ..critical('c');
+      final after = foundation.SyzygyTimestamp.now();
+      expect(dest.messages, hasLength(6));
+      for (final m in dest.messages) {
+        expect(
+          m.$4.millisecondsSinceEpoch,
+          inInclusiveRange(
+            before.millisecondsSinceEpoch,
+            after.millisecondsSinceEpoch,
+          ),
+        );
+      }
     });
 
     // MED-10: concurrent log calls
-    test('concurrent log calls complete without error', () async {
+    test('interleaved log calls all arrive in order', () async {
       final logger = Logger();
       final dest = _TestDestination();
       logger.addDestination(dest);
@@ -208,7 +243,10 @@ void main() {
         ),
       );
       await expectLater(Future.wait(futures), completes);
-      expect(dest.messages.length, 10);
+      expect(
+        dest.messages.map((m) => m.$1),
+        List.generate(10, (i) => 'message $i'),
+      );
     });
   });
 }

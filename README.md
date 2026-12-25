@@ -1,4 +1,4 @@
-[![Flutter](https://img.shields.io/badge/Flutter-Dart-7F77DD?style=flat)](https://flutter.dev/) [![Dart](https://img.shields.io/badge/Dart-3.0-0175C2?logo=dart&logoColor=white&style=flat)](https://dart.dev/) [![CI](https://img.shields.io/github/actions/workflow/status/Syzygy-Hub/syzygy-core-flutter/ci.yml?label=ci&style=flat)](https://github.com/Syzygy-Hub/syzygy-core-flutter/actions/workflows/ci.yml) [![Version](https://img.shields.io/badge/version-3.0.0-D85A30?style=flat)](https://github.com/Syzygy-Hub/syzygy-core-flutter/releases) [![License](https://img.shields.io/badge/License-MIT-green?style=flat)](LICENSE)
+[![Flutter](https://img.shields.io/badge/Flutter-Dart-7F77DD?style=flat)](https://flutter.dev/) [![Dart](https://img.shields.io/badge/Dart-3.0-0175C2?logo=dart&logoColor=white&style=flat)](https://dart.dev/) [![CI](https://img.shields.io/github/actions/workflow/status/Syzygy-Hub/syzygy-core-flutter/ci.yml?label=ci&style=flat)](https://github.com/Syzygy-Hub/syzygy-core-flutter/actions/workflows/ci.yml) [![Version](https://img.shields.io/badge/version-3.5.0-D85A30?style=flat)](https://github.com/Syzygy-Hub/syzygy-core-flutter/releases) [![License](https://img.shields.io/badge/License-MIT-green?style=flat)](LICENSE)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Syzygy-Hub/.github/main/brand/assets/banners/syzygy-banner-dark-1200.png">
@@ -15,16 +15,19 @@ Core infrastructure modules for the Syzygy Flutter ecosystem — dependency inje
 
 | Module | Description |
 |--------|-------------|
-| **DI Container** | Registration, resolution, scoping (singleton / transient / scoped), thread-safe container |
-| **State Management** | Reactive state stores, observable properties, state reducers, state selectors |
-| **Event Bus** | Typed pub/sub channels, scoped subscriptions, async event dispatch |
-| **Logging** | Log levels, formatters, log pipeline routing, `LogDestination` + `ConsoleLogDestination` |
-| **Feature Flags** | Evaluation rules, flag definitions, local overrides, A/B variant selection |
-| **Navigation** | Route definitions, deep link URL parsing, navigation stack model, route guards |
-| **Validation** | Composable field validators, rule chaining, form-level validation pipeline, built-in rules |
-| **Configuration** | In-memory config registry, environment-based switching, typed config access |
-| **App Lifecycle** | Foreground/background state tracking, lifecycle observers, lifecycle-aware scoping |
-| **Scheduling** | Debounce, throttle, delayed execution, cancellable timers |
+| **DI Container** | `SyzygyContainer`: singleton, scoped and transient registrations, child containers, cycle detection |
+| **State Management** | `StateStore` with a reducer, a change stream and distinct `select` projections |
+| **Event Bus** | Typed publish/subscribe with cancellable subscriptions and a handler error hook |
+| **Logging** | `Logger` with level filtering, `LogDestination` and `ConsoleLogDestination` |
+| **Feature Flags** | Typed flags with base values and overrides |
+| **Navigation** | `SyzygyRouter` navigation stack with route guards, and `DeepLinkParser` |
+| **Validation** | Required, length, email and regex validators, combined in a `ValidationPipeline` |
+| **Configuration** | In-memory registry with typed keys and per-environment values |
+| **App Lifecycle** | `AppLifecycleTracker` holding the lifecycle state and notifying observers |
+| **Scheduling** | Debounce, throttle and cancellable delayed execution |
+
+The package is pure Dart. Its objects are meant to be used from the isolate that
+created them.
 
 ## Installation
 
@@ -32,7 +35,7 @@ Add the dependency to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  syzygy_core_flutter: ^3.0.0
+  syzygy_core_flutter: ^3.5.0
 ```
 
 Then run:
@@ -43,12 +46,138 @@ flutter pub get
 
 ## Usage
 
+### Dependency injection, events and state
+
 ```dart
 import 'package:syzygy_core_flutter/syzygy_core_flutter.dart';
 
-final container = Container();
-final bus = EventBus();
-final scheduler = DefaultScheduler();
+class Greeter {
+  Greeter(this.logger);
+  final Logger logger;
+
+  void greet(String name) => logger.info('Hello $name');
+}
+
+void main() {
+  final container = SyzygyContainer()
+    ..register<Logger>(
+      Lifetime.singleton,
+      (_) => Logger()..addDestination(ConsoleLogDestination()),
+    )
+    ..register<Greeter>(
+      Lifetime.transient,
+      (c) => Greeter(c.resolve<Logger>()),
+    );
+
+  final bus = EventBus();
+  final token = bus.subscribe<String>(container.resolve<Greeter>().greet);
+  bus.publish<String>('Syzygy');
+
+  final store = StateStore<int, int>(0, reducer: (state, step) => state + step);
+  store.select((count) => count.isEven).listen((even) {
+    container.resolve<Logger>().info('even: $even');
+  });
+  store.dispatch(1);
+
+  // Cancelling stops delivery, including events not yet delivered.
+  Future<void>.delayed(Duration.zero, () {
+    token.cancel();
+    store.dispose();
+  });
+}
+```
+
+### Navigation and deep links
+
+```dart
+import 'package:syzygy_core_flutter/syzygy_core_flutter.dart';
+
+class UserRoute implements SyzygyRoute {
+  UserRoute(this.parameters);
+
+  @override
+  final Map<String, String> parameters;
+
+  @override
+  String get path => '/user';
+}
+
+void main() {
+  final router = SyzygyRouter();
+  final links = DeepLinkParser(ignoredHosts: ['app'])
+    ..register('/user/:id', UserRoute.new);
+
+  // Also matches https://example.com/user/42 and /user/42.
+  final route = links.parse('myapp://app/user/42?ref=mail');
+  if (route != null) router.push(route);
+}
+```
+
+For a custom scheme the host is the first path segment unless it is listed in
+`ignoredHosts`. The `http`/`https` host, the query and the fragment are dropped.
+
+### Validation, configuration and feature flags
+
+```dart
+import 'package:syzygy_core_flutter/syzygy_core_flutter.dart';
+
+void main() {
+  final email = ValidationPipeline<String>(
+    [MaxLengthValidator(64), const EmailValidator()],
+    mode: ValidationMode.collectAll,
+  );
+  final logger = Logger()..addDestination(ConsoleLogDestination());
+  logger.info('valid: ${email.validate('user@example.com').isValid}');
+
+  const apiUrl = ConfigKey<String>('api_url', defaultValue: 'https://api.test');
+  final config = ConfigRegistry(environment: SyzygyEnvironment.staging)
+    ..setForEnvironment(
+      apiUrl,
+      'https://staging.test',
+      SyzygyEnvironment.staging,
+    );
+
+  const newHome = FeatureFlag<bool>(key: 'new_home', defaultValue: false);
+  final flags = InMemoryFeatureFlagProvider()..setOverride(newHome, true);
+
+  logger.info('${config.get(apiUrl)} ${flags.value(newHome)}');
+}
+```
+
+### App lifecycle in a Flutter app
+
+The tracker does not listen to Flutter by itself. Forward the changes to it:
+
+```dart
+import 'package:flutter/widgets.dart';
+import 'package:syzygy_core_flutter/syzygy_core_flutter.dart';
+
+SyzygyAppLifecycleState toSyzygy(AppLifecycleState state) => switch (state) {
+      AppLifecycleState.resumed => SyzygyAppLifecycleState.active,
+      AppLifecycleState.inactive => SyzygyAppLifecycleState.inactive,
+      AppLifecycleState.hidden ||
+      AppLifecycleState.paused =>
+        SyzygyAppLifecycleState.background,
+      AppLifecycleState.detached => SyzygyAppLifecycleState.terminated,
+    };
+
+class LifecycleBridge with WidgetsBindingObserver {
+  LifecycleBridge(WidgetsBinding binding)
+      : tracker = AppLifecycleTracker(
+          initialState: toSyzygy(
+            binding.lifecycleState ?? AppLifecycleState.resumed,
+          ),
+        ) {
+    binding.addObserver(this);
+  }
+
+  final AppLifecycleTracker tracker;
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    tracker.transition(toSyzygy(state));
+  }
+}
 ```
 
 ## Requirements
@@ -56,13 +185,13 @@ final scheduler = DefaultScheduler();
 | Requirement | Version |
 |-------------|---------|
 | Dart SDK | ≥ 3.0.0, < 4.0.0 |
-| Flutter | ≥ 3.0 |
+| Flutter | ≥ 3.0 (not required; the package is pure Dart) |
 
 ## Dependencies
 
 | Package | Version | Purpose |
 |---------|---------|---------|
-| `syzygy_foundation_flutter` | ≥ 3.0.0 | Foundation primitives (Result, Clock, protocols) |
+| `syzygy_foundation_flutter` | ^3.5.0 | Shared contracts and primitives (logging, validation, environment) |
 
 ## Ecosystem
 

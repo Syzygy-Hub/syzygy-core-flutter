@@ -45,7 +45,9 @@ void main() {
       final scheduler = DefaultScheduler();
       var ran = false;
       final task = scheduler.schedule(
-          const Duration(milliseconds: 10), () => ran = true);
+        const Duration(milliseconds: 10),
+        () => ran = true,
+      );
       task.cancel();
       expect(task.isCancelled, isTrue);
       await Future<void>.delayed(const Duration(milliseconds: 50));
@@ -56,8 +58,10 @@ void main() {
   group('Debouncer', () {
     test('cancel before action fires prevents execution', () {
       final scheduler = _FakeScheduler();
-      final debouncer =
-          Debouncer(const Duration(milliseconds: 100), scheduler: scheduler);
+      final debouncer = Debouncer(
+        const Duration(milliseconds: 100),
+        scheduler: scheduler,
+      );
       var ran = false;
       debouncer.call(() => ran = true);
       debouncer.cancel();
@@ -67,8 +71,10 @@ void main() {
 
     test('only fires the last call', () {
       final scheduler = _FakeScheduler();
-      final debouncer =
-          Debouncer(const Duration(milliseconds: 100), scheduler: scheduler);
+      final debouncer = Debouncer(
+        const Duration(milliseconds: 100),
+        scheduler: scheduler,
+      );
       var count = 0;
       debouncer.call(() => count = 1);
       debouncer.call(() => count = 2);
@@ -83,8 +89,10 @@ void main() {
   group('Throttler', () {
     test('second call within cooldown interval does not execute', () {
       final scheduler = _FakeScheduler();
-      final throttler =
-          Throttler(const Duration(milliseconds: 100), scheduler: scheduler);
+      final throttler = Throttler(
+        const Duration(milliseconds: 100),
+        scheduler: scheduler,
+      );
       var count = 0;
       throttler.call(() => count++); // fires
       throttler.call(() => count++); // dropped — still in cooldown
@@ -93,8 +101,10 @@ void main() {
 
     test('fires first call, ignores subsequent until cooldown', () {
       final scheduler = _FakeScheduler();
-      final throttler =
-          Throttler(const Duration(milliseconds: 100), scheduler: scheduler);
+      final throttler = Throttler(
+        const Duration(milliseconds: 100),
+        scheduler: scheduler,
+      );
       var count = 0;
       throttler.call(() => count++);
       throttler.call(() => count++); // should be dropped
@@ -125,6 +135,24 @@ void main() {
       fakeNow = fakeNow.add(const Duration(milliseconds: 101));
       throttler.call(() => count++);
       expect(count, 2);
+    });
+
+    test('calls made by the action are dropped', () {
+      final scheduler = _FakeScheduler();
+      final throttler = Throttler(
+        const Duration(milliseconds: 100),
+        scheduler: scheduler,
+      );
+      var count = 0;
+      void act() {
+        count++;
+        if (count < 3) throttler.call(act);
+      }
+
+      throttler.call(act);
+      expect(count, 1);
+      scheduler.runAll();
+      expect(count, 1, reason: 'a dropped call is never run later');
     });
   });
 }

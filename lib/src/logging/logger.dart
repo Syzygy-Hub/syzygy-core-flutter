@@ -1,8 +1,6 @@
 import 'package:syzygy_foundation_flutter/syzygy_foundation_flutter.dart'
     as foundation;
 
-// TODO(Foundation-future): verbose level not yet available in Foundation — add when Foundation ships it
-
 /// Adds a `>=` comparison operator to Foundation's [foundation.LogLevel]
 /// for use in Core's level-filtering logic.
 extension FoundationLogLevelComparison on foundation.LogLevel {
@@ -14,38 +12,35 @@ extension FoundationLogLevelComparison on foundation.LogLevel {
 abstract class LogDestination {
   /// Writes a log [message] at the given [level] with optional [metadata].
   ///
-  /// [timestamp] is the point-in-time the message was generated; it is null
-  /// when the message originates from Core convenience methods rather than a
-  /// Foundation [foundation.LogEntry].
+  /// [timestamp] is the point-in-time the message was generated.
   ///
   /// [error] carries an associated exception or error object, if any.
   void write(
     String message,
     foundation.LogLevel level,
     Map<String, String> metadata, {
-    foundation.SyzygyTimestamp? timestamp,
+    required foundation.SyzygyTimestamp timestamp,
     Object? error,
   });
 }
 
-/// A log destination that prints to stdout.
+/// A log destination that prints to stdout. This is the only place in the
+/// package that calls `print`.
 class ConsoleLogDestination implements LogDestination {
   @override
   void write(
     String message,
     foundation.LogLevel level,
     Map<String, String> metadata, {
-    foundation.SyzygyTimestamp? timestamp,
+    required foundation.SyzygyTimestamp timestamp,
     Object? error,
   }) {
-    final ts = timestamp != null
-        ? ' [${timestamp.toDateTime().toIso8601String()}]'
-        : '';
+    final ts = timestamp.toDateTime().toIso8601String();
     final meta = metadata.isNotEmpty
         ? ' ${metadata.entries.map((e) => '${e.key}=${e.value}').join(', ')}'
         : '';
     // ignore: avoid_print
-    print('[${level.name.toUpperCase()}]$ts $message$meta');
+    print('[${level.name.toUpperCase()}] [$ts] $message$meta');
     if (error != null) {
       // ignore: avoid_print
       print('  error: $error');
@@ -155,13 +150,14 @@ class Logger implements foundation.LoggerProtocol {
     foundation.SyzygyTimestamp? timestamp,
     Object? error,
   }) {
+    final time = timestamp ?? foundation.SyzygyTimestamp.now();
     for (final entry in _destinations) {
       if (level >= entry.minLevel) {
         entry.destination.write(
           message,
           level,
           meta,
-          timestamp: timestamp,
+          timestamp: time,
           error: error,
         );
       }
