@@ -69,6 +69,13 @@ class _DestinationEntry {
 /// ```
 class Logger implements foundation.LoggerProtocol {
   final List<_DestinationEntry> _destinations = [];
+  final foundation.TimeProvider _timeProvider;
+
+  /// Creates a logger whose entry timestamps are read from [timeProvider].
+  Logger({
+    foundation.TimeProvider timeProvider =
+        const foundation.SystemTimeProvider(),
+  }) : _timeProvider = timeProvider;
 
   /// Adds a [destination] that receives messages at or above [minLevel].
   /// Defaults to [foundation.LogLevel.debug], the most permissive
@@ -150,7 +157,7 @@ class Logger implements foundation.LoggerProtocol {
     foundation.SyzygyTimestamp? timestamp,
     Object? error,
   }) {
-    final time = timestamp ?? foundation.SyzygyTimestamp.now();
+    final time = timestamp ?? _timeProvider.now();
     for (final entry in _destinations) {
       if (level >= entry.minLevel) {
         entry.destination.write(

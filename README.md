@@ -1,4 +1,4 @@
-[![Flutter](https://img.shields.io/badge/Flutter-Dart-7F77DD?style=flat)](https://flutter.dev/) [![Dart](https://img.shields.io/badge/Dart-3.0-0175C2?logo=dart&logoColor=white&style=flat)](https://dart.dev/) [![CI](https://img.shields.io/github/actions/workflow/status/Syzygy-Hub/syzygy-core-flutter/ci.yml?label=ci&style=flat)](https://github.com/Syzygy-Hub/syzygy-core-flutter/actions/workflows/ci.yml) [![Version](https://img.shields.io/badge/version-3.5.0-D85A30?style=flat)](https://github.com/Syzygy-Hub/syzygy-core-flutter/releases) [![License](https://img.shields.io/badge/License-MIT-green?style=flat)](LICENSE)
+[![Flutter](https://img.shields.io/badge/Flutter-Dart-7F77DD?style=flat)](https://flutter.dev/) [![Dart](https://img.shields.io/badge/Dart-3.0-0175C2?logo=dart&logoColor=white&style=flat)](https://dart.dev/) [![CI](https://img.shields.io/github/actions/workflow/status/Syzygy-Hub/syzygy-core-flutter/ci.yml?label=ci&style=flat)](https://github.com/Syzygy-Hub/syzygy-core-flutter/actions/workflows/ci.yml) [![Version](https://img.shields.io/badge/version-3.5.7-D85A30?style=flat)](https://github.com/Syzygy-Hub/syzygy-core-flutter/releases) [![License](https://img.shields.io/badge/License-MIT-green?style=flat)](LICENSE)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/Syzygy-Hub/.github/main/brand/assets/banners/syzygy-banner-dark-1200.png">
@@ -26,6 +26,11 @@ Core infrastructure modules for the Syzygy Flutter ecosystem — dependency inje
 | **App Lifecycle** | `AppLifecycleTracker` holding the lifecycle state and notifying observers |
 | **Scheduling** | Debounce, throttle and cancellable delayed execution |
 
+Errors thrown by Core are a `StateError` and also a Foundation `SyzygyError`
+(`type_mismatch`, `not_registered`, `circular_dependency` or `disposed`).
+`Logger`, `DefaultScheduler`, `Debouncer` and `Throttler` accept a Foundation
+`timeProvider`; the system clock is the default.
+
 The package is pure Dart. Its objects are meant to be used from the isolate that
 created them.
 
@@ -35,7 +40,7 @@ Add the dependency to your `pubspec.yaml`:
 
 ```yaml
 dependencies:
-  syzygy_core_flutter: ^3.5.0
+  syzygy_core_flutter: ^3.5.7
 ```
 
 Then run:

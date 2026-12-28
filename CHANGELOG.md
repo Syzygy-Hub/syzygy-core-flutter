@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.5.7] - 2026-12-28
+
+### Added
+- Errors thrown by Core are also a Foundation `SyzygyError`, with code `type_mismatch`, `not_registered`, `circular_dependency` or `disposed`. They are still `StateError`s with the same messages, and now also match `on Exception`
+- `Logger(timeProvider:)`, `DefaultScheduler(timeProvider:)`, `Debouncer(timeProvider:)` and `Throttler(timeProvider:)`
+
+### Tests
+- Deep link parsing of very long input finishes in linear time
+
 ## [3.5.0] - 2026-12-25
 
 ### Added

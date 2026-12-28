@@ -1,5 +1,8 @@
 import 'dart:async';
 
+import 'package:syzygy_foundation_flutter/syzygy_foundation_flutter.dart'
+    show TimeProvider;
+
 /// A cancellable handle for a scheduled operation.
 abstract class CancellableTask {
   /// Cancels the scheduled operation.
@@ -19,15 +22,39 @@ abstract class SchedulerProtocol {
 
 /// A [CancellableTask] backed by a Dart [Timer].
 class _TimerTask implements CancellableTask {
+  final void Function() _action;
+  final TimeProvider? _timeProvider;
   Timer? _timer;
   bool _cancelled = false;
 
-  _TimerTask(Duration delay, void Function() action) {
-    _timer = Timer(delay, () {
-      if (!_cancelled) {
-        action();
+  _TimerTask(Duration delay, this._action, this._timeProvider) {
+    final time = _timeProvider;
+    if (time == null) {
+      _timer = Timer(delay, _run);
+    } else {
+      _waitUntil(time.now().millisecondsSinceEpoch, delay, delay, time);
+    }
+  }
+
+  // A timer only says when to look: the action runs once [time] has moved on
+  // by [delay] since [start].
+  void _waitUntil(int start, Duration delay, Duration wait, TimeProvider time) {
+    _timer = Timer(wait, () {
+      final elapsed = Duration(
+        milliseconds: time.now().millisecondsSinceEpoch - start,
+      );
+      if (elapsed >= delay) {
+        _run();
+      } else if (!_cancelled) {
+        _waitUntil(start, delay, delay - elapsed, time);
       }
     });
+  }
+
+  void _run() {
+    if (!_cancelled) {
+      _action();
+    }
   }
 
   @override
@@ -42,9 +69,15 @@ class _TimerTask implements CancellableTask {
 
 /// Default scheduler implementation using Dart [Timer]s.
 class DefaultScheduler implements SchedulerProtocol {
+  final TimeProvider? _timeProvider;
+
+  /// Creates a scheduler on the system clock. With a [timeProvider], an action
+  /// runs only once that clock has also advanced by the delay.
+  DefaultScheduler({TimeProvider? timeProvider}) : _timeProvider = timeProvider;
+
   @override
   CancellableTask schedule(Duration delay, void Function() action) {
-    return _TimerTask(delay, action);
+    return _TimerTask(delay, action, _timeProvider);
   }
 }
 
@@ -60,9 +93,13 @@ class Debouncer {
   CancellableTask? _pending;
 
   /// Creates a debouncer with the given [delay] and optional [scheduler].
-  Debouncer(Duration delay, {SchedulerProtocol? scheduler})
-      : _delay = delay,
-        _scheduler = scheduler ?? DefaultScheduler();
+  /// Without a [scheduler], timing is read from [timeProvider].
+  Debouncer(
+    Duration delay, {
+    SchedulerProtocol? scheduler,
+    TimeProvider? timeProvider,
+  })  : _delay = delay,
+        _scheduler = scheduler ?? DefaultScheduler(timeProvider: timeProvider);
 
   /// Schedules [action] to run after the delay, cancelling any pending call.
   void call(void Function() action) {
@@ -99,14 +136,19 @@ class Throttler {
   bool _inCooldown = false;
 
   /// Creates a throttler with the given [interval], optional [scheduler], and
-  /// optional [clock] (defaults to [DateTime.now]).
+  /// optional [clock] (defaults to [timeProvider], else [DateTime.now]).
+  /// Without a [scheduler], timing is read from [timeProvider].
   Throttler(
     Duration interval, {
     SchedulerProtocol? scheduler,
     DateTime Function()? clock,
+    TimeProvider? timeProvider,
   })  : _interval = interval,
-        _scheduler = scheduler ?? DefaultScheduler(),
-        clock = clock ?? DateTime.now;
+        _scheduler = scheduler ?? DefaultScheduler(timeProvider: timeProvider),
+        clock = clock ??
+            (timeProvider == null
+                ? DateTime.now
+                : () => timeProvider.now().toDateTime());
 
   /// Executes [action] if no cooldown is active, then starts the cooldown.
   void call(void Function() action) {

@@ -1,5 +1,7 @@
 import 'package:syzygy_foundation_flutter/syzygy_foundation_flutter.dart';
 
+import '../errors/core_state_error.dart';
+
 // Re-export SyzygyEnvironment so callers importing Core get it directly.
 export 'package:syzygy_foundation_flutter/syzygy_foundation_flutter.dart'
     show SyzygyEnvironment;
@@ -49,7 +51,7 @@ class ConfigRegistry {
     if (envMap != null && envMap.containsKey(key.name)) {
       final raw = envMap[key.name];
       if (raw is T) return raw;
-      throw StateError(
+      throw CoreStateError.typeMismatch(
         'Config key "${key.name}" environment value has type '
         '${raw?.runtimeType} but expected $T.',
       );
@@ -57,7 +59,7 @@ class ConfigRegistry {
     if (_globalValues.containsKey(key.name)) {
       final raw = _globalValues[key.name];
       if (raw is T) return raw;
-      throw StateError(
+      throw CoreStateError.typeMismatch(
         'Config key "${key.name}" global value has type '
         '${raw?.runtimeType} but expected $T.',
       );

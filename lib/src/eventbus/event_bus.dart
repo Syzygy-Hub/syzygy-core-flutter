@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:syzygy_foundation_flutter/syzygy_foundation_flutter.dart';
 
+import '../errors/core_state_error.dart';
 import '../logging/logger.dart';
 
 /// A cancellable handle for an event bus subscription.
@@ -63,7 +64,7 @@ class EventBus {
   /// Throws [StateError] synchronously if the bus has been disposed.
   void publish<E>(E event) {
     if (_disposed) {
-      throw StateError('Cannot publish on a disposed EventBus.');
+      throw CoreStateError.disposed('Cannot publish on a disposed EventBus.');
     }
     final subs = _subscriptions[E];
     if (subs == null) return;
@@ -102,7 +103,7 @@ class EventBus {
   /// Returns a [SubscriptionToken] to cancel the subscription.
   SubscriptionToken subscribe<E>(FutureOr<void> Function(E) handler) {
     if (_disposed) {
-      throw StateError('Cannot subscribe on a disposed EventBus.');
+      throw CoreStateError.disposed('Cannot subscribe on a disposed EventBus.');
     }
     final subs = _subscriptions.putIfAbsent(E, () => []);
     late final _Subscription sub;
