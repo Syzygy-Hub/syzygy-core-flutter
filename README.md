@@ -9,7 +9,57 @@
 
 Core infrastructure modules for the Syzygy Flutter ecosystem — dependency injection, state management, event bus, logging, feature flags, navigation, validation, configuration, app lifecycle, and scheduling.
 
----
+## About
+
+syzygy-core-flutter is the infrastructure layer for Syzygy Flutter apps: dependency injection, state, events, logging, feature flags, navigation, validation, configuration, lifecycle tracking and scheduling. It builds on Foundation's contracts and depends on no other Syzygy layer. Use the modules you need; each one is plain in-memory code that you can construct and test on its own.
+
+### Ecosystem
+
+Part of the Syzygy cross-platform mobile ecosystem. See the [ecosystem architecture](https://github.com/Syzygy-Hub/.github/blob/main/engineering/architecture/syzygy-ecosystem.md).
+
+## Platforms
+
+| Platform | Min Version | Package Manager | Status |
+|---|---|---|---|
+| Flutter | Any (pure Dart) | pub.dev | ✅ Supported |
+
+## Requirements
+
+| Requirement | Version |
+|-------------|---------|
+| Dart SDK | ≥ 3.0.0, < 4.0.0 |
+| Flutter | ≥ 3.0 (not required; the package is pure Dart) |
+
+### Dependencies
+
+| Package | Version | Purpose |
+|---------|---------|---------|
+| `syzygy_foundation_flutter` | ^3.5.0 | Shared contracts and primitives (logging, validation, environment) |
+
+## Installation
+
+Add the dependency to your `pubspec.yaml`:
+
+```yaml
+dependencies:
+  syzygy_core_flutter: ^3.5.7
+```
+
+Then run:
+
+```bash
+flutter pub get
+```
+
+## Architecture
+
+**Module structure:**
+
+- `syzygy_core_flutter.dart` — the single library; a folder per module
+
+**Depends on:** syzygy-foundation-flutter
+
+**Used by:** apps, such as syzygy-base-flutter
 
 ## Modules
 
@@ -26,28 +76,24 @@ Core infrastructure modules for the Syzygy Flutter ecosystem — dependency inje
 | **App Lifecycle** | `AppLifecycleTracker` holding the lifecycle state and notifying observers |
 | **Scheduling** | Debounce, throttle and cancellable delayed execution |
 
+### Errors
+
 Errors thrown by Core are a `StateError` and also a Foundation `SyzygyError`
 (`type_mismatch`, `not_registered`, `circular_dependency` or `disposed`).
+
+### Clock
+
 `Logger`, `DefaultScheduler`, `Debouncer` and `Throttler` accept a Foundation
-`timeProvider`; the system clock is the default.
+`timeProvider`; the system clock is the default. With your own time provider,
+`DefaultScheduler`, `Debouncer` and `Throttler` follow it: moving a manual clock
+forward runs what is due within about 10 ms of real time. A `Throttler` call
+runs when the interval has passed on the clock since the last run, or the clock
+has moved back. A custom `scheduler` keeps its own timing.
 
-The package is pure Dart. Its objects are meant to be used from the isolate that
-created them.
+### After dispose
 
-## Installation
-
-Add the dependency to your `pubspec.yaml`:
-
-```yaml
-dependencies:
-  syzygy_core_flutter: ^3.5.7
-```
-
-Then run:
-
-```bash
-flutter pub get
-```
+After `dispose`, `SyzygyContainer.register` and `resolve`, `StateStore.dispatch`
+and `EventBus.publish` and `subscribe` throw the `disposed` error.
 
 ## Usage
 
@@ -149,9 +195,14 @@ void main() {
 }
 ```
 
+## Platform Notes
+
+- The package is pure Dart. Its objects are meant to be used from the isolate that created them.
+- `AppLifecycleTracker` does not listen to Flutter by itself
+
 ### App lifecycle in a Flutter app
 
-The tracker does not listen to Flutter by itself. Forward the changes to it:
+Forward the changes to it:
 
 ```dart
 import 'package:flutter/widgets.dart';
@@ -185,25 +236,23 @@ class LifecycleBridge with WidgetsBindingObserver {
 }
 ```
 
-## Requirements
+## Contributing
 
-| Requirement | Version |
-|-------------|---------|
-| Dart SDK | ≥ 3.0.0, < 4.0.0 |
-| Flutter | ≥ 3.0 (not required; the package is pure Dart) |
+Contributions are welcome. Please follow the [Syzygy engineering standards](https://github.com/Syzygy-Hub/.github/tree/main/engineering/standards) when submitting pull requests.
 
-## Dependencies
+## Releases
 
-| Package | Version | Purpose |
-|---------|---------|---------|
-| `syzygy_foundation_flutter` | ^3.5.0 | Shared contracts and primitives (logging, validation, environment) |
+Releases follow a tag-based flow:
 
-## Ecosystem
+1. Create a `release/X.X.X` branch
+2. Bump the version in `syzygy.yml`, `pubspec.yaml`, `lib/src/version.dart` and the README badge and install line, and update `CHANGELOG.md`
+3. Open a PR to `main` and wait for CI to pass
+4. Merge the PR
+5. Push the tag: `git tag X.X.X` and `git push origin X.X.X`
+6. CI validates the tag, publishes to pub.dev and creates the GitHub Release.
 
-This package is part of **Syzygy** — a modular, multi-platform app architecture.
-
-→ [Syzygy Hub](https://github.com/Syzygy-Hub)
+See the [Syzygy Release Standard](https://github.com/Syzygy-Hub/.github/blob/main/engineering/standards/release-standard.md).
 
 ## License
 
-MIT. Copyright (c) 2026 [Ayush Kumar Sethi](https://github.com/aks5686). See [LICENSE](LICENSE).
+MIT, [Ayush Kumar Sethi](https://github.com/aks5686). See [LICENSE](LICENSE).

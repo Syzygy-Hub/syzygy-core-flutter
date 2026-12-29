@@ -57,6 +57,61 @@ void main() {
     expect(runs, 0);
   });
 
+  test('a long delay follows a moved clock within a poll', () async {
+    var runs = 0;
+    var debounced = 0;
+    var throttled = 0;
+    const hour = Duration(hours: 1);
+    DefaultScheduler(timeProvider: clock).schedule(hour, () => runs++);
+    Debouncer(hour, timeProvider: clock).call(() => debounced++);
+    final throttler = Throttler(hour, timeProvider: clock)
+      ..call(() => throttled++)
+      ..call(() => throttled++);
+    expect(throttled, 1);
+    clock.fixedTime = const SyzygyTimestamp(1000 + 3600 * 1000);
+    throttler.call(() => throttled++);
+    expect(throttled, 2);
+    await _wait();
+    expect((runs, debounced), (1, 1));
+  });
+
+  test('throttler runs when the clock has moved back', () {
+    var runs = 0;
+    final throttler = Throttler(_delay, timeProvider: clock)
+      ..call(() => runs++);
+    clock.fixedTime = const SyzygyTimestamp(500);
+    throttler.call(() => runs++);
+    throttler.call(() => runs++);
+    expect(runs, 2);
+    throttler
+      ..cancel()
+      ..call(() => runs++);
+    expect(runs, 3);
+  });
+
+  test('throttler drops a call made by its own action', () {
+    var runs = 0;
+    final throttler = Throttler(Duration.zero, timeProvider: clock);
+    throttler.call(() {
+      runs++;
+      throttler.call(() => runs++);
+    });
+    expect(runs, 1);
+  });
+
+  test('the system time provider behaves as no time provider', () async {
+    var throttled = 0;
+    final throttler =
+        Throttler(_delay, timeProvider: const SystemTimeProvider())
+          ..call(() => throttled++)
+          ..call(() => throttled++);
+    expect(throttled, 1);
+    await _wait();
+    throttler.call(() => throttled++);
+    expect(throttled, 2);
+    throttler.cancel();
+  });
+
   test('debouncer and throttler read the time provider', () async {
     var debounced = 0;
     var throttled = 0;
