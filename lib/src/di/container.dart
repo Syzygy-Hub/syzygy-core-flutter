@@ -1,3 +1,5 @@
+import '../errors/core_state_error.dart';
+
 /// Lifetime scope for a registered dependency.
 enum Lifetime {
   /// One instance, created on first resolution with the container that
@@ -58,7 +60,8 @@ class SyzygyContainer {
   /// Throws [StateError] if the container has been disposed.
   void register<T>(Lifetime lifetime, T Function(SyzygyContainer) factory) {
     if (_disposed) {
-      throw StateError('Cannot register on a disposed SyzygyContainer.');
+      throw CoreStateError.disposed(
+          'Cannot register on a disposed SyzygyContainer.');
     }
     _registrations[T] = _Registration<T>(lifetime, factory);
     _scopedInstances.remove(T);
@@ -71,14 +74,15 @@ class SyzygyContainer {
   /// nothing is cached.
   T resolve<T>() {
     if (_disposed) {
-      throw StateError('Cannot resolve on a disposed SyzygyContainer.');
+      throw CoreStateError.disposed(
+          'Cannot resolve on a disposed SyzygyContainer.');
     }
     SyzygyContainer? owner = this;
     while (owner != null && !owner._registrations.containsKey(T)) {
       owner = owner._parent;
     }
     if (owner == null) {
-      throw StateError('Type $T is not registered.');
+      throw CoreStateError.notRegistered('Type $T is not registered.');
     }
     final registration = owner._registrations[T]!;
 
@@ -120,7 +124,9 @@ class SyzygyContainer {
   /// Runs the factory of [registration] against this container.
   T _create<T>(_Registration<Object?> registration) {
     if (!_chain.add(registration)) {
-      throw StateError('Circular dependency detected while resolving $T.');
+      throw CoreStateError.circularDependency(
+        'Circular dependency detected while resolving $T.',
+      );
     }
     try {
       return registration.factory(this) as T;

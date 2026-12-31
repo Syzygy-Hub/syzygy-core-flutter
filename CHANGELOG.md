@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [3.5.7] - 2026-12-31
+
+### Added
+- Errors thrown by Core are also a Foundation `SyzygyError`, with code `type_mismatch`, `not_registered`, `circular_dependency` or `disposed`. They are still `StateError`s with the same messages, and now also match `on Exception`
+- `Logger(timeProvider:)`, `DefaultScheduler(timeProvider:)`, `Debouncer(timeProvider:)` and `Throttler(timeProvider:)`
+
+### Changed
+- Requires Foundation 3.5.7.
+- Minimum Dart raised from 3.0 to 3.9.
+
+### Fixed
+- With an app-supplied `TimeProvider`, `DefaultScheduler`, `Debouncer` and `Throttler` follow that clock: moving it forward runs what is due within about 10 ms of real time, and `Throttler` also runs when the clock has moved back
+
+### Tests
+- Deep link parsing of very long input finishes in linear time
+
 ## [3.5.0] - 2026-12-25
 
 ### Added
@@ -119,7 +135,8 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - App Lifecycle — foreground/background state tracking, lifecycle observers, lifecycle-aware scoping
 - Scheduling — debounce, throttle, delayed execution, cancellable timers
 
-[Unreleased]: https://github.com/Syzygy-Hub/syzygy-core-flutter/compare/3.5.0...HEAD
+[Unreleased]: https://github.com/Syzygy-Hub/syzygy-core-flutter/compare/3.5.7...HEAD
+[3.5.7]: https://github.com/Syzygy-Hub/syzygy-core-flutter/compare/3.5.0...3.5.7
 [3.5.0]: https://github.com/Syzygy-Hub/syzygy-core-flutter/compare/3.0.0...3.5.0
 [3.0.0]: https://github.com/Syzygy-Hub/syzygy-core-flutter/compare/1.2.0...3.0.0
 [1.2.0]: https://github.com/Syzygy-Hub/syzygy-core-flutter/compare/1.1.0...1.2.0

@@ -1,3 +1,5 @@
+import '../errors/core_state_error.dart';
+
 /// Defines a feature flag with a typed default value.
 ///
 /// ```dart
@@ -64,7 +66,7 @@ class InMemoryFeatureFlagProvider implements FeatureFlagProvider {
     if (_overrides.containsKey(flag.key)) {
       final raw = _overrides[flag.key];
       if (raw is T) return raw;
-      throw StateError(
+      throw CoreStateError.typeMismatch(
         'Feature flag "${flag.key}" override has type '
         '${raw?.runtimeType} but expected $T.',
       );
@@ -72,7 +74,7 @@ class InMemoryFeatureFlagProvider implements FeatureFlagProvider {
     if (_values.containsKey(flag.key)) {
       final raw = _values[flag.key];
       if (raw is T) return raw;
-      throw StateError(
+      throw CoreStateError.typeMismatch(
         'Feature flag "${flag.key}" value has type '
         '${raw?.runtimeType} but expected $T.',
       );

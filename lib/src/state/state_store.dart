@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import '../errors/core_state_error.dart';
+
 /// A function that produces a new state from the current [state] and an [action].
 typedef StateReducer<S, A> = S Function(S state, A action);
 
@@ -36,7 +38,8 @@ class StateStore<S, A> {
   /// Throws [StateError] if the store has been disposed.
   void dispatch(A action) {
     if (_disposed) {
-      throw StateError('Cannot dispatch on a disposed StateStore.');
+      throw CoreStateError.disposed(
+          'Cannot dispatch on a disposed StateStore.');
     }
     final newState = _reducer(_state, action);
     if (!identical(newState, _state)) {
