@@ -13,6 +13,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - Errors thrown by Core are also a Foundation `SyzygyError`, with code `type_mismatch`, `not_registered`, `circular_dependency` or `disposed`. They are still `StateError`s with the same messages, and now also match `on Exception`
 - `Logger(timeProvider:)`, `DefaultScheduler(timeProvider:)`, `Debouncer(timeProvider:)` and `Throttler(timeProvider:)`
 
+### Changed
+- Minimum Dart raised from 3.0 to 3.9.
+
 ### Fixed
 - With an app-supplied `TimeProvider`, `DefaultScheduler`, `Debouncer` and `Throttler` follow that clock: moving it forward runs what is due within about 10 ms of real time, and `Throttler` also runs when the clock has moved back
 
