@@ -34,7 +34,7 @@ Part of the Syzygy cross-platform mobile ecosystem. See the [ecosystem architect
 
 | Package | Version | Purpose |
 |---------|---------|---------|
-| `syzygy_foundation_flutter` | ^3.5.0 | Shared contracts and primitives (logging, validation, environment) |
+| `syzygy_foundation_flutter` | ^3.5.7 | Shared contracts and primitives (logging, validation, environment) |
 
 ## Installation
 
